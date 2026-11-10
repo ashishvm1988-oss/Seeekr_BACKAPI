@@ -166,10 +166,87 @@ async function sendBookingResponseEmail(toEmail, { providerName, dateLabel, time
   });
 }
 
+// --- internal ops alerts -----------------------------------------------
+//
+// Separate from everything above: these go to OPS_ALERT_EMAIL (a Seeekr-run
+// inbox, not a user's own address) rather than to whichever customer or
+// provider the event is about. The idea, from Ashish directly (Oct 2026):
+// providers invited for the co-working launch won't reliably check email
+// themselves, so the fast path to a good first impression is a human on the
+// Seeekr side seeing the alert the moment it lands and phoning the provider
+// — "a customer is looking for you" — rather than waiting on the provider to
+// notice anything in-app. Deliberately UNDEDUPED (fires on every single
+// message and every booking request, not just the first in a streak like
+// sendNewMessageEmail above) because the whole point is real-time visibility
+// for whoever's on ops duty, even if that means more emails during a busy
+// stretch.
+//
+// Both silently no-op (no warning logged) when OPS_ALERT_EMAIL isn't set —
+// deliberately, since these fire on every message/booking and a dedicated
+// ops inbox may not exist yet. Once it does, set OPS_ALERT_EMAIL in Railway
+// and these start sending with no code change.
+function opsLine(label, value) {
+  return `<tr><td style="padding:3px 14px 3px 0;color:#6b6f80;white-space:nowrap;">${label}</td><td style="padding:3px 0;"><strong>${value}</strong></td></tr>`;
+}
+
+/** "A customer just messaged a provider (or vice versa)" — internal only. */
+async function sendNewMessageOpsAlert({ senderName, senderRole, senderContact, receiverName, receiverRole, receiverContact, preview, chatUrl }) {
+  if (!process.env.OPS_ALERT_EMAIL) return false;
+  const contactLine = (role, contact) => (role === 'provider' && contact ? ` — call ${contact} if they're slow to reply` : '');
+  return sendRaw({
+    to: process.env.OPS_ALERT_EMAIL,
+    subject: `[Seeekr ops] New message: ${senderName} -> ${receiverName}`,
+    text:
+      `${senderName} (${senderRole}${senderContact ? `, ${senderContact}` : ''}) messaged ` +
+      `${receiverName} (${receiverRole}${receiverContact ? `, ${receiverContact}` : ''}).\n\n` +
+      `"${preview}"\n\n` +
+      `${contactLine(receiverRole, receiverContact) || contactLine(senderRole, senderContact)}\n` +
+      `Thread: ${chatUrl}`,
+    html:
+      `<table style="font-size:14px;border-collapse:collapse;">` +
+      opsLine('From', `${senderName} (${senderRole})${senderContact ? ` — ${senderContact}` : ''}`) +
+      opsLine('To', `${receiverName} (${receiverRole})${receiverContact ? ` — ${receiverContact}` : ''}`) +
+      `</table>` +
+      `<p style="padding:12px 16px;background:#f4f5fa;border-radius:10px;color:#14172b;">${preview}</p>` +
+      (receiverRole === 'provider' && receiverContact
+        ? `<p>If ${receiverName} is slow to reply, call them on <strong>${receiverContact}</strong>.</p>`
+        : senderRole === 'provider' && senderContact
+          ? `<p>Provider's number: <strong>${senderContact}</strong>.</p>`
+          : '') +
+      `<p style="color:#6b6f80;font-size:13px;">Thread: ${chatUrl}</p>`,
+    logLabel: 'sendNewMessageOpsAlert',
+  });
+}
+
+/** "A customer just requested a booking with a provider" — internal only. */
+async function sendNewBookingOpsAlert({ customerName, customerContact, providerName, providerContact, dateLabel, timeLabel, accountUrl }) {
+  if (!process.env.OPS_ALERT_EMAIL) return false;
+  return sendRaw({
+    to: process.env.OPS_ALERT_EMAIL,
+    subject: `[Seeekr ops] New booking request: ${customerName} -> ${providerName}`,
+    text:
+      `${customerName}${customerContact ? ` (${customerContact})` : ''} requested a booking with ` +
+      `${providerName}${providerContact ? ` (${providerContact})` : ''} for ${dateLabel} at ${timeLabel}.\n\n` +
+      `${providerName} hasn't accepted it yet — call them at ${providerContact || 'their listed number'} to make sure they see it.\n\n` +
+      `Details: ${accountUrl}`,
+    html:
+      `<table style="font-size:14px;border-collapse:collapse;">` +
+      opsLine('Customer', `${customerName}${customerContact ? ` — ${customerContact}` : ''}`) +
+      opsLine('Provider', `${providerName}${providerContact ? ` — ${providerContact}` : ''}`) +
+      opsLine('Slot', `${dateLabel} at ${timeLabel}`) +
+      `</table>` +
+      `<p>Still pending — call ${providerName} on <strong>${providerContact || 'their listed number'}</strong> to make sure they see it.</p>` +
+      `<p style="color:#6b6f80;font-size:13px;">Details: ${accountUrl}</p>`,
+    logLabel: 'sendNewBookingOpsAlert',
+  });
+}
+
 module.exports = {
   isEmailConfigured,
   sendPasswordResetEmail,
   sendNewMessageEmail,
   sendBookingRequestEmail,
   sendBookingResponseEmail,
+  sendNewMessageOpsAlert,
+  sendNewBookingOpsAlert,
 };
