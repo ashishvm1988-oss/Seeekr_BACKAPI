@@ -1,6 +1,6 @@
 const { table_names } = require('#src/globals/constants');
 const db = require('#src/helpers/db');
-const { sendNewMessageEmail } = require('#src/helpers/email');
+const { sendNewMessageEmail, sendNewMessageOpsAlert } = require('#src/helpers/email');
 
 function frontendUrl() {
   return (process.env.FRONTEND_URL || 'http://localhost:5173').replace(/\/$/, '');
@@ -133,6 +133,27 @@ class MessageHandler {
         }
       } catch (emailError) {
         console.error('messages.create: notification email failed: ', emailError);
+      }
+
+      // Internal ops alert — fires on every message (no dedup), so the
+      // person watching OPS_ALERT_EMAIL during the launch window sees it in
+      // real time and can call the provider directly. See the long comment
+      // above sendNewMessageOpsAlert in helpers/email.js for why this is
+      // separate from the receiver-facing email just above. A no-op until
+      // OPS_ALERT_EMAIL is actually set.
+      try {
+        await sendNewMessageOpsAlert({
+          senderName: request.user.username || 'Someone',
+          senderRole: request.user.role,
+          senderContact: request.user.contact,
+          receiverName: receiver.username || 'Someone',
+          receiverRole: receiver.role,
+          receiverContact: receiver.contact,
+          preview: String(message).trim().slice(0, 140),
+          chatUrl: `${frontendUrl()}/chat/${myId}`,
+        });
+      } catch (opsAlertError) {
+        console.error('messages.create: ops alert failed: ', opsAlertError);
       }
 
       return { data: newMessage };

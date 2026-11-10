@@ -1,6 +1,6 @@
 const { table_names, user_roles } = require('#src/globals/constants');
 const db = require('#src/helpers/db');
-const { sendBookingRequestEmail, sendBookingResponseEmail } = require('#src/helpers/email');
+const { sendBookingRequestEmail, sendBookingResponseEmail, sendNewBookingOpsAlert } = require('#src/helpers/email');
 
 function frontendUrl() {
   return (process.env.FRONTEND_URL || 'http://localhost:5173').replace(/\/$/, '');
@@ -314,6 +314,23 @@ class ScheduleHandler {
         }
       } catch (emailError) {
         console.error('schedule.book: notification email failed: ', emailError);
+      }
+
+      // Internal ops alert — every booking request, so whoever's on ops
+      // duty during the launch window can call the provider and make sure
+      // they don't miss it. No-op until OPS_ALERT_EMAIL is set.
+      try {
+        await sendNewBookingOpsAlert({
+          customerName: request.user.username || 'A customer',
+          customerContact: request.user.contact,
+          providerName: provider.username || 'The provider',
+          providerContact: provider.contact,
+          dateLabel: formatDateLabel(date),
+          timeLabel: formatTime12hLabel(start),
+          accountUrl: `${frontendUrl()}/account`,
+        });
+      } catch (opsAlertError) {
+        console.error('schedule.book: ops alert failed: ', opsAlertError);
       }
 
       return { data: created };
