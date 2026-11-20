@@ -16,6 +16,7 @@ const TAXONOMY = [
     { name: 'Physiotherapists', color: '#14B8A6' },
     { name: 'Nutritionists', color: '#84CC16' },
     { name: 'Wellness Counsellors', color: '#EC4899' },
+    { name: 'Fashion Designers / Stylists', color: '#F43F5E' },
 ].map(cat => ({ ...cat, subcategories: [cat.name] }));
 
 /**
