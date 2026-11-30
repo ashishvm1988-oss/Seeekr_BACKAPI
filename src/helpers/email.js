@@ -241,6 +241,29 @@ async function sendNewBookingOpsAlert({ customerName, customerContact, providerN
   });
 }
 
+/** "Someone just signed up" — internal only. */
+async function sendNewSignupOpsAlert({ username, email, role, city, contact }) {
+  if (!process.env.OPS_ALERT_EMAIL) return false;
+  return sendRaw({
+    to: process.env.OPS_ALERT_EMAIL,
+    subject: `[Seeekr ops] New signup: ${username} (${role})`,
+    text:
+      `${username} just signed up on Seeekr as a ${role}.\n\n` +
+      `Email: ${email}\n` +
+      (contact ? `Contact: ${contact}\n` : '') +
+      (city ? `City: ${city}\n` : ''),
+    html:
+      `<table style="font-size:14px;border-collapse:collapse;">` +
+      opsLine('Name', username) +
+      opsLine('Role', role) +
+      opsLine('Email', email) +
+      (contact ? opsLine('Contact', contact) : '') +
+      (city ? opsLine('City', city) : '') +
+      `</table>`,
+    logLabel: 'sendNewSignupOpsAlert',
+  });
+}
+
 module.exports = {
   isEmailConfigured,
   sendPasswordResetEmail,
@@ -249,4 +272,5 @@ module.exports = {
   sendBookingResponseEmail,
   sendNewMessageOpsAlert,
   sendNewBookingOpsAlert,
+  sendNewSignupOpsAlert,
 };
