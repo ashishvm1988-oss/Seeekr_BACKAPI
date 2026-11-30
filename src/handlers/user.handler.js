@@ -4,6 +4,7 @@ const db = require('#src/helpers/db');
 const { startTrialSubscription } = require('#src/helpers/subscription');
 const { syncProviderServices } = require('#src/helpers/provider_services');
 const { writeIconImage } = require('#src/helpers/image');
+const { sendNewSignupOpsAlert } = require('#src/helpers/email');
 
 const SALT_ROUNDS = 12;
 
@@ -89,6 +90,14 @@ class UserHandler {
       const newUser = await db(table_names.users)
         .select(PUBLIC_USER_COLUMNS)
         .where({ id }).first();
+
+      // Internal ops alert only — never let this block or fail the signup
+      // response (see the other ops alerts in email.js for the pattern).
+      try {
+        await sendNewSignupOpsAlert({ username, email, role, city, contact });
+      } catch (alertError) {
+        console.error('user.create: sendNewSignupOpsAlert failed: ', alertError);
+      }
 
       return {
         data: newUser
