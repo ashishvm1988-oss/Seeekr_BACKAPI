@@ -5,6 +5,14 @@ const { startTrialSubscription } = require('#src/helpers/subscription');
 const { syncProviderServices } = require('#src/helpers/provider_services');
 const { writeIconImage } = require('#src/helpers/image');
 const { sendNewSignupOpsAlert } = require('#src/helpers/email');
+const { isRateLimited } = require('#src/helpers/rate_limit');
+
+// A real phone number is digits (with optional +, spaces, dashes,
+// parentheses) — nothing a human would type has a letter in it. The bot
+// traffic hitting this endpoint fills `contact` with a random alphanumeric
+// string, so this one check rejects every sample of it seen so far without
+// touching any genuine signup (contact is optional; omitting it still works).
+const CONTACT_PATTERN = /^[0-9+()\-\s]{6,20}$/;
 
 const SALT_ROUNDS = 12;
 
@@ -50,6 +58,16 @@ class UserHandler {
 
   static async create(request) {
     try {
+      // Rate limit first, before touching the database — this is also where
+      // the automated signup spam (gibberish usernames/emails/contacts that
+      // has been hitting this endpoint for over a week) gets stopped. 5 new
+      // accounts per IP per hour is generous for a real person signing up
+      // (themselves, maybe helping a friend) but well below what a script
+      // firing every few minutes needs.
+      if (isRateLimited(`signup:${request.ip}`, { limit: 5, windowMs: 60 * 60 * 1000 })) {
+        return { message: 'Too many accounts created from this network recently. Please try again later.' };
+      }
+
       const { username, email, password, role, contact, about, city, sub_category_ids } = request.body || {};
 
       if(!username || !email || !password){
@@ -60,6 +78,9 @@ class UserHandler {
       }
       if(String(password).length < 8){
         return { message: 'password must be at least 8 characters' };
+      }
+      if(contact && !CONTACT_PATTERN.test(contact)){
+        return { message: 'contact must be a valid phone number' };
       }
 
       const existing = await db(table_names.users)
