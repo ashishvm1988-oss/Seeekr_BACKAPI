@@ -80,9 +80,12 @@ class UserHandler {
       if(String(password).length < 8){
         return { message: 'password must be at least 8 characters' };
       }
-      if(contact && !CONTACT_PATTERN.test(contact)){
-        return { message: 'contact must be a valid phone number' };
-      }
+      // Contact-format check is also OFF for now, alongside the rate limit
+      // above — zero signup restrictions during the 2026-12-01 launch
+      // event. Re-enable alongside the rate limiter once the event is over.
+      // if(contact && !CONTACT_PATTERN.test(contact)){
+      //   return { message: 'contact must be a valid phone number' };
+      // }
 
       const existing = await db(table_names.users)
         .where({ email }).orWhere({ username }).first();
