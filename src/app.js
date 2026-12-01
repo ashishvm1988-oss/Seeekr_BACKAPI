@@ -28,6 +28,12 @@ require('#src/helpers/env')();
 
 const app = fastify({
     ignoreTrailingSlash: true,
+    // Railway's edge proxy terminates the real client connection, so the
+    // raw socket address Fastify would otherwise use is Railway's own proxy,
+    // not the visitor. trustProxy makes request.ip read the client's real
+    // address from X-Forwarded-For instead — needed for the signup
+    // rate-limiter in user.handler.js to key on the actual caller.
+    trustProxy: true,
 })
 
 const port = process.env.PORT || 8000;
