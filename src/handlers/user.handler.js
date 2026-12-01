@@ -58,15 +58,16 @@ class UserHandler {
 
   static async create(request) {
     try {
-      // Rate limit first, before touching the database — this is also where
-      // the automated signup spam (gibberish usernames/emails/contacts that
-      // has been hitting this endpoint for over a week) gets stopped. 5 new
-      // accounts per IP per hour is generous for a real person signing up
-      // (themselves, maybe helping a friend) but well below what a script
-      // firing every few minutes needs.
-      if (isRateLimited(`signup:${request.ip}`, { limit: 5, windowMs: 60 * 60 * 1000 })) {
-        return { message: 'Too many accounts created from this network recently. Please try again later.' };
-      }
+      // Per-IP rate limiting is OFF for now — temporarily disabled on
+      // 2026-12-01 for the co-working space launch event, where many
+      // genuine signups (investors, family, attendees) share one venue
+      // Wi-Fi IP and would otherwise get wrongly blocked alongside the
+      // bots. isRateLimited is still imported/available; re-enable this
+      // block (ideally with a smarter, non-IP-only key) once the event
+      // traffic pattern is over. See rate_limit.js for the implementation.
+      // if (isRateLimited(`signup:${request.ip}`, { limit: 5, windowMs: 60 * 60 * 1000 })) {
+      //   return { message: 'Too many accounts created from this network recently. Please try again later.' };
+      // }
 
       const { username, email, password, role, contact, about, city, sub_category_ids } = request.body || {};
 
