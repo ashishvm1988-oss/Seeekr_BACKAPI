@@ -14,6 +14,13 @@ const { isRateLimited } = require('#src/helpers/rate_limit');
 // touching any genuine signup (contact is optional; omitting it still works).
 const CONTACT_PATTERN = /^[0-9+()\-\s]{6,20}$/;
 
+// Every sample of the bot traffic hitting /signup so far has come from a
+// script or HTTP library, not a real browser — either no User-Agent header
+// at all, or one naming the tool that made the request. A human always
+// goes through the real signup page, and every real browser sends a UA
+// string identifying itself as a browser, never one of these.
+const AUTOMATED_UA_PATTERN = /curl|wget|python-requests|python-urllib|axios|node-fetch|go-http-client|okhttp|java\/|apache-httpclient|postmanruntime|scrapy|libwww-perl/i;
+
 const SALT_ROUNDS = 12;
 
 // Fields that are safe to ever send back over the API. Notably excludes
@@ -58,16 +65,31 @@ class UserHandler {
 
   static async create(request) {
     try {
-      // Per-IP rate limiting is OFF for now — temporarily disabled on
-      // 2026-12-01 for the co-working space launch event, where many
-      // genuine signups (investors, family, attendees) share one venue
-      // Wi-Fi IP and would otherwise get wrongly blocked alongside the
-      // bots. isRateLimited is still imported/available; re-enable this
-      // block (ideally with a smarter, non-IP-only key) once the event
-      // traffic pattern is over. See rate_limit.js for the implementation.
-      // if (isRateLimited(`signup:${request.ip}`, { limit: 5, windowMs: 60 * 60 * 1000 })) {
-      //   return { message: 'Too many accounts created from this network recently. Please try again later.' };
-      // }
+      // Anti-bot defense v2 — re-enabled 2026-12-02. The v1 checks (rate
+      // limit + contact format) were switched off on 2026-12-01 for the
+      // co-working launch event, where many genuine signups shared one
+      // venue Wi-Fi IP. Once the event ended, a DB cleanup found ~490 fake
+      // accounts had accumulated (mostly pre-dating the event, from before
+      // this endpoint had any defense at all), confirming the bot traffic
+      // is real and ongoing, not just an event-day spike. Re-enabling both
+      // checks below plus one new layer (User-Agent filtering).
+      //
+      // Rate limit: raised from the old 5/hour to 20 per 15 minutes so a
+      // shared venue/office Wi-Fi doesn't get genuine signups wrongly
+      // blocked the way the original tighter limit did.
+      if (isRateLimited(`signup:${request.ip}`, { limit: 20, windowMs: 15 * 60 * 1000 })) {
+        return { message: 'Too many accounts created from this network recently. Please try again later.' };
+      }
+
+      // Every sample of the bot traffic seen so far posts straight to this
+      // endpoint with a script/HTTP-library User-Agent (or none at all) —
+      // it never renders the real signup page first. A real browser always
+      // sends a UA string identifying itself as a browser, so this costs
+      // zero genuine signups while rejecting that whole class of traffic.
+      const userAgent = request.headers['user-agent'] || '';
+      if (!userAgent || AUTOMATED_UA_PATTERN.test(userAgent)) {
+        return { message: 'Please sign up using the Seeekr website.' };
+      }
 
       const { username, email, password, role, contact, about, city, sub_category_ids } = request.body || {};
 
@@ -80,12 +102,9 @@ class UserHandler {
       if(String(password).length < 8){
         return { message: 'password must be at least 8 characters' };
       }
-      // Contact-format check is also OFF for now, alongside the rate limit
-      // above — zero signup restrictions during the 2026-12-01 launch
-      // event. Re-enable alongside the rate limiter once the event is over.
-      // if(contact && !CONTACT_PATTERN.test(contact)){
-      //   return { message: 'contact must be a valid phone number' };
-      // }
+      if(contact && !CONTACT_PATTERN.test(contact)){
+        return { message: 'contact must be a valid phone number' };
+      }
 
       const existing = await db(table_names.users)
         .where({ email }).orWhere({ username }).first();
