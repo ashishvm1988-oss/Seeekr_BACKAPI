@@ -1,6 +1,7 @@
 const { table_names, user_roles } = require('#src/globals/constants');
 const db = require('#src/helpers/db');
 const { sendBookingRequestEmail, sendBookingResponseEmail, sendNewBookingOpsAlert } = require('#src/helpers/email');
+const { sendBookingRequestSms } = require('#src/helpers/sms');
 
 function frontendUrl() {
   return (process.env.FRONTEND_URL || 'http://localhost:5173').replace(/\/$/, '');
@@ -314,6 +315,21 @@ class ScheduleHandler {
         }
       } catch (emailError) {
         console.error('schedule.book: notification email failed: ', emailError);
+      }
+
+      // SMS, same reasoning as the email right above it — a second,
+      // independent channel, not a replacement, since the email was
+      // confirmed landing in spam/junk for at least one provider.
+      try {
+        if (provider.contact) {
+          await sendBookingRequestSms(provider.contact, {
+            customerName: request.user.username || 'A customer',
+            dateLabel: formatDateLabel(date),
+            timeLabel: formatTime12hLabel(start),
+          });
+        }
+      } catch (smsError) {
+        console.error('schedule.book: notification sms failed: ', smsError);
       }
 
       // Internal ops alert — every booking request, so whoever's on ops
