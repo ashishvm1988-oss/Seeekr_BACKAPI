@@ -1,6 +1,7 @@
 const { table_names } = require('#src/globals/constants');
 const db = require('#src/helpers/db');
 const { sendNewMessageEmail, sendNewMessageOpsAlert } = require('#src/helpers/email');
+const { sendNewMessageSms } = require('#src/helpers/sms');
 
 function frontendUrl() {
   return (process.env.FRONTEND_URL || 'http://localhost:5173').replace(/\/$/, '');
@@ -133,6 +134,27 @@ class MessageHandler {
         }
       } catch (emailError) {
         console.error('messages.create: notification email failed: ', emailError);
+      }
+
+      // SMS, same once-per-unread-streak dedup as the email above — the
+      // email notification was confirmed landing in spam/junk for at least
+      // one provider, so this is a second, independent channel rather than
+      // a replacement for it.
+      try {
+        if (receiver.contact) {
+          const hasEarlierUnread = await db(table_names.messages)
+            .where({ sender_id: myId, receiver_id, deleted: false })
+            .whereNull('read_at')
+            .andWhere('id', '<>', id)
+            .first();
+          if (!hasEarlierUnread) {
+            await sendNewMessageSms(receiver.contact, {
+              senderName: request.user.username || 'Someone',
+            });
+          }
+        }
+      } catch (smsError) {
+        console.error('messages.create: notification sms failed: ', smsError);
       }
 
       // Internal ops alert — fires on every message (no dedup), so the
