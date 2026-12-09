@@ -78,6 +78,14 @@ async function sendRawSms({ to, message, logLabel }) {
     });
     const body = await res.json().catch(() => null);
 
+    // TEMPORARY: logging the full response on every outcome (not just
+    // failures) while we confirm delivery end-to-end — SMSCountry can
+    // return Success:true (API accepted the call) and still never deliver
+    // the message if the text doesn't match an approved DLT template, so a
+    // clean "no error" in these logs isn't proof the SMS arrived. Remove
+    // this console.log once a real end-to-end delivery is confirmed.
+    console.log(`sms.${logLabel}: SMSCountry response ${res.status} —`, JSON.stringify(body));
+
     if (!res.ok || !body?.Success) {
       console.error(`sms.${logLabel}: SMSCountry responded ${res.status} — ${body?.Message || 'no body'}`);
       return false;
