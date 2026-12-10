@@ -141,17 +141,28 @@ class MessageHandler {
       // one provider, so this is a second, independent channel rather than
       // a replacement for it.
       try {
-        if (receiver.contact) {
-          const hasEarlierUnread = await db(table_names.messages)
+        // TEMPORARY: diagnostic logging while we confirm why no SMS log line
+        // was showing up at all for a test send — this logs the two gating
+        // conditions (receiver has a contact number; no earlier unread
+        // message already in this thread) so we can see which one is
+        // suppressing the send, without exposing the actual phone number.
+        // Remove once the SMS path is confirmed firing end-to-end.
+        const hasContact = Boolean(receiver.contact);
+        let hasEarlierUnread = null;
+        if (hasContact) {
+          hasEarlierUnread = await db(table_names.messages)
             .where({ sender_id: myId, receiver_id, deleted: false })
             .whereNull('read_at')
             .andWhere('id', '<>', id)
             .first();
-          if (!hasEarlierUnread) {
-            await sendNewMessageSms(receiver.contact, {
-              senderName: request.user.username || 'Someone',
-            });
-          }
+        }
+        console.log(
+          `messages.create: sms gate — receiver_id=${receiver_id} hasContact=${hasContact} hasEarlierUnread=${Boolean(hasEarlierUnread)}`
+        );
+        if (hasContact && !hasEarlierUnread) {
+          await sendNewMessageSms(receiver.contact, {
+            senderName: request.user.username || 'Someone',
+          });
         }
       } catch (smsError) {
         console.error('messages.create: notification sms failed: ', smsError);
