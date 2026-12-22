@@ -1,4 +1,3 @@
-js
 const token = require('#src/helpers/token');
 
 // POST /login is this router's only unauthenticated route — it's what
