@@ -39,10 +39,18 @@ rep.send(res)
 }
 })
 
+// Was only checking res.error here, so a bad username/password (which
+// authLogin reports as { message: '...' }, not { error }) fell into the
+// "else" branch and got sent back as a 200 with no `data` key. The admin
+// frontend reads res.token straight off the parsed response, so that
+// shape change showed up to the user as a raw "Cannot read properties of
+// undefined (reading 'token')" instead of a real "wrong password" message.
 fastify.post('/login', async (req, rep) => {
 const res = await auth.authLogin(req);
 if(res.error){
 rep.code(500).send(res)
+} else if (!res.data) {
+rep.code(401).send(res)
 } else {
 rep.send(res)
 }
