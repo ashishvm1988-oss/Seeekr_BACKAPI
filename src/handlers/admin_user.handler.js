@@ -152,6 +152,17 @@ class AdminUserHandler {
         .orderBy('b.created', 'desc')
         .limit(limit);
 
+      // Each of signups/messages/bookings above is already capped at
+      // `limit` on its own. Previously this merged list was ALSO sliced
+      // down to `limit` overall — so if signups happened more often than
+      // messages or bookings, the combined top-`limit` by recency could
+      // be mostly (or entirely) signups, crowding real messages/bookings
+      // out of the feed even though they were fetched above. Filtering by
+      // type client-side then showed only whichever few survived that
+      // cut (e.g. "1 message" despite 13 existing). Dropping the second
+      // slice keeps every fetched event (bounded at 3×limit total, which
+      // is still small for a dashboard like this) so filtering by type
+      // always shows the complete set that was fetched for that type.
       const events = [
         ...signups.map(s => ({
           type: 'signup',
@@ -170,8 +181,7 @@ class AdminUserHandler {
         })),
       ]
         .filter(e => e.at)
-        .sort((a, b) => new Date(b.at) - new Date(a.at))
-        .slice(0, limit);
+        .sort((a, b) => new Date(b.at) - new Date(a.at));
 
       return {
         data: {
