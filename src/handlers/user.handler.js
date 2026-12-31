@@ -114,9 +114,14 @@ class UserHandler {
 
       const password_hash = await bcrypt.hash(password, SALT_ROUNDS);
 
+      // Explicitly set here rather than relying solely on the column's DB
+      // default — the owner activity dashboard sorts/filters on this, so a
+      // missing value should never be possible even if a future migration
+      // touches the default.
       const [id] = await db(table_names.users).insert({
         username, email, role, contact, about, city,
         password: password_hash,
+        created: new Date(),
         deleted: false
       });
 
