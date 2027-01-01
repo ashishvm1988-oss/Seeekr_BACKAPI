@@ -1,5 +1,5 @@
 const bcrypt = require('bcrypt');
-const { table_names, user_roles } = require('#src/globals/constants');
+const { table_names, user_roles, CITIES } = require('#src/globals/constants');
 const db = require('#src/helpers/db');
 const { startTrialSubscription } = require('#src/helpers/subscription');
 const { syncProviderServices } = require('#src/helpers/provider_services');
@@ -105,6 +105,15 @@ class UserHandler {
       if(contact && !CONTACT_PATTERN.test(contact)){
         return { message: 'contact must be a valid phone number' };
       }
+      // Jan 2026: city used to be free text, which let "Bangalore" /
+      // "Bengaluru" / plain typos all land in the same column and quietly
+      // drop out of exact-match city search. The app now only ever sends
+      // one of CITIES, but this check means a non-UI caller can't
+      // reintroduce a stray spelling either — same belt-and-suspenders
+      // approach as the role check just above.
+      if(city && !CITIES.includes(city)){
+        return { message: `city must be one of: ${CITIES.join(', ')}` };
+      }
 
       const existing = await db(table_names.users)
         .where({ email }).orWhere({ username }).first();
@@ -163,6 +172,10 @@ class UserHandler {
       // endpoint — role changes go through a dedicated flow, password changes
       // need their own re-hash + current-password check.
       const { password, role, sub_category_ids, ...safeBody } = request.body || {};
+
+      if(safeBody.city && !CITIES.includes(safeBody.city)){
+        return { message: `city must be one of: ${CITIES.join(', ')}` };
+      }
 
       let targetId;
       if(request.userType === 'admin'){
